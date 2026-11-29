@@ -1,0 +1,12 @@
+{
+  "name": "frameparse",
+  "version": "0.1.0",
+  "description": "4-layer webpage frames + MCP for agent browsing and CDP actuation",
+  "mcpServers": {
+    "frameparse": {
+      "command": "npx",
+      "args": ["-y", "frameparse", "mcp"]
+    }
+  },
+  "repository": "https://github.com/RajKavadia/frameparse"
+}

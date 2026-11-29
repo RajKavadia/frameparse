@@ -29,6 +29,7 @@ const LANDMARK_TAG_MAP: Record<string, LandmarkRole> = {
   dialog: "dialog",
   table: "table",
   search: "search",
+  details: "details",
 };
 
 const LANDMARK_ARIA_MAP: Record<string, LandmarkRole> = {
@@ -353,6 +354,14 @@ function resolveLandmarkLabel(
   }
   if (el.attrs.name && el.tag === "form") {
     return normalizeSpace(el.attrs.name).slice(0, 80);
+  }
+  if (el.tag === "details") {
+    for (const child of el.children) {
+      if (child.type === "element" && child.tag === "summary") {
+        const summary = getInnerText(child, includeHidden);
+        if (summary) return normalizeSpace(summary).slice(0, 80);
+      }
+    }
   }
   if (el.attrs.id) {
     return el.attrs.id.replace(/[-_]+/g, " ").trim().slice(0, 80);

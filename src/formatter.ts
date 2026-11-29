@@ -11,10 +11,21 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
+export interface FormatFrame1Options {
+  /**
+   * When true, collapse runs of 4+ repeated sibling landmarks in the wire view only
+   * (all landmarks remain in `frame1.landmarks`). Default false — every s# is listed.
+   */
+  foldRepeated?: boolean;
+}
+
 /**
- * Serializes Frame 1 (Structure) into an ultra-compact outline for AI agents.
+ * Serializes Frame 1 (Structure) into an outline for AI agents.
+ * By default lists every structure landmark; use {@link FormatFrame1Options.foldRepeated}
+ * for a compact catalog view. Layers 2–4 stay region-filterable via frame_read.
  */
-export function formatFrame1ForAI(frame1: StructureFrame): string {
+export function formatFrame1ForAI(frame1: StructureFrame, options: FormatFrame1Options = {}): string {
+  const foldRepeated = options.foldRepeated ?? false;
   const lines: string[] = [];
   lines.push(`# FRAME 1: STRUCTURE`);
   lines.push(
@@ -23,17 +34,17 @@ export function formatFrame1ForAI(frame1: StructureFrame): string {
   if (frame1.meta.description) {
     lines.push(`desc: ${frame1.meta.description}`);
   }
-  lines.push(`landmarks:`);
-  // Map folded repeated siblings so Frame 1 wire output stays ~150-300 tokens even on 1,000-card SPAs
+  lines.push(`landmarks: (${frame1.landmarks.length} total)`);
   const hiddenByFold = new Set<string>();
   const foldAnchorMap = new Map<string, NonNullable<StructureFrame["foldedGroups"]>[number]>();
-  for (const grp of frame1.foldedGroups ?? []) {
-    // Keep first 2 and last 1 visible; fold the middle N-3 items into one summary line
-    const members = grp.memberIds;
-    if (members.length >= 4) {
-      foldAnchorMap.set(members[2], grp);
-      for (let i = 2; i < members.length - 1; i++) {
-        hiddenByFold.add(members[i]);
+  if (foldRepeated) {
+    for (const grp of frame1.foldedGroups ?? []) {
+      const members = grp.memberIds;
+      if (members.length >= 4) {
+        foldAnchorMap.set(members[2], grp);
+        for (let i = 2; i < members.length - 1; i++) {
+          hiddenByFold.add(members[i]);
+        }
       }
     }
   }
@@ -45,7 +56,7 @@ export function formatFrame1ForAI(frame1: StructureFrame): string {
         const indent = "  ".repeat(lm.depth);
         const omitted = grp.count - 3;
         lines.push(
-          `${indent}- ... [${omitted} more repeated ${grp.role} <${grp.tag}> items folded (${grp.firstId}..${grp.lastId}, total=${grp.count}, avg ${grp.avgTextBlocks}txt/${grp.avgInteractables}int) — use frame_query]`,
+          `${indent}- ... [${omitted} more repeated ${grp.role} <${grp.tag}> items folded (${grp.firstId}..${grp.lastId}, total=${grp.count}, avg ${grp.avgTextBlocks}txt/${grp.avgInteractables}int) — use frame_query or foldRepeated:false]`,
         );
       }
       continue;

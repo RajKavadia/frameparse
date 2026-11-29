@@ -1,5 +1,7 @@
 # FrameParse
 
+**Homepage:** https://github.com/RajKavadia/frameparse · **Privacy:** [PRIVACY.md](PRIVACY.md) · **Install:** [llms-install.md](llms-install.md)
+
 **Progressive, zero-LLM webpage observations for AI agents — Structure → Text → Interactables → Actions.**
 
 Most browser agents still dump megabytes of HTML into context. FrameParse parses a page once (milliseconds, **no model calls**), returns a compact landmark map first, then lets agents pull only the layers they need via MCP, HTTP, CLI, or the TypeScript library.
@@ -140,7 +142,7 @@ Agent skill: [`skills/frameparse/SKILL.md`](skills/frameparse/SKILL.md).
 
 **Can it log into sites via MCP URL fetch?** Not with cookies/auth; use a live DOM snapshot from a browser you control.
 
-**Is there an npm package?** Install from git for now (`v0.2.0` tag); npm publish is planned.
+**Is there an npm package?** `npm install frameparse` then `npx frameparse mcp` (see [llms-install.md](llms-install.md)).
 
 ## Limitations
 

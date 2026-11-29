@@ -61,7 +61,8 @@ export type LandmarkRole =
   | "dialog"
   | "table"
   | "search"
-  | "region";
+  | "region"
+  | "details";
 
 export interface HeadingEntry {
   level: number;

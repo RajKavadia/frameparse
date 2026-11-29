@@ -308,7 +308,11 @@ export class SessionStore {
   } {
     const session = this.get(sessionId);
     const { parsed } = session;
-    const regionSet = expandRegionSet(options.regions, parsed.frame1.landmarks);
+  // Region scoping applies to layers 2–4 only; Frame 1 always exposes the full landmark tree (paginated).
+    const regionSet =
+      options.layer === 1
+        ? undefined
+        : expandRegionSet(options.regions, parsed.frame1.landmarks);
     const kindSet = options.kinds?.length ? new Set(options.kinds.map((k) => k.toLowerCase())) : undefined;
     const effectSet = options.effects?.length ? new Set(options.effects.map((e) => e.toLowerCase())) : undefined;
 

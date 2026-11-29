@@ -5,3 +5,4 @@ dist/
 docs/demo/frames/
 *.log
 .DS_Store
+tools/

@@ -27,17 +27,38 @@ export interface JsonRpcResponse {
   error?: { code: number; message: string; data?: unknown };
 }
 
+interface McpToolAnnotations {
+  title: string;
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  openWorldHint?: boolean;
+}
+
 interface McpToolDef {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations?: McpToolAnnotations;
 }
+
+const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
+  frame_open: { title: "Open page session", readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+  frame_read: { title: "Read frame layer", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  frame_query: { title: "Search frames", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  frame_plan: { title: "Plan page actions", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  frame_inspect: { title: "Inspect frame ref", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  frame_diff: { title: "Diff page state", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  frame_sessions: { title: "Manage sessions", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  frame_browser: { title: "Browser CDP control", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  frame_act: { title: "Act on page", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+  frame_scroll: { title: "Scroll page", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+};
 
 const MCP_TOOLS: McpToolDef[] = [
   {
     name: "frame_open",
     description:
-      "Parse a webpage (URL, raw HTML, live browser DOM snapshot from frameparse://browser-extractor.js, or built-in fixture) deterministically with zero AI, cache it in a session, and return ONLY Frame 1 (Structure, with repeated cards folded) + token compression telemetry (~120-250 tokens instead of 10k+ raw HTML). Always call this first before reading deeper layers.",
+      "Parse a webpage (URL, raw HTML, live browser DOM snapshot from frameparse://browser-extractor.js, or built-in fixture) deterministically with zero AI, cache it in a session, and return ONLY Frame 1 (Structure: every s# landmark listed) + token compression telemetry. Always call this first; use frame_read layers 2–4 with regions[] to scope text/controls/actions.",
     inputSchema: {
       type: "object",
       properties: {
@@ -61,7 +82,7 @@ const MCP_TOOLS: McpToolDef[] = [
   {
     name: "frame_read",
     description:
-      "Progressively read a single frame layer (1=Structure, 2=Text, 3=Interactables, 4=Actions) from a cached session, optionally scoped to specific Frame 1 region IDs (e.g. ['s4']) and capped by a strict maxTokens budget with pagination.",
+      "Progressively read a single frame layer (1=Structure, 2=Text, 3=Interactables, 4=Actions) from a cached session. Layer 1 always returns the full landmark tree (paginate with offset/maxTokens). Layers 2–4 accept optional regions[] (Frame 1 IDs e.g. ['s4']) to scope content, plus maxTokens pagination.",
     inputSchema: {
       type: "object",
       required: ["sessionId", "layer"],
@@ -75,7 +96,7 @@ const MCP_TOOLS: McpToolDef[] = [
         regions: {
           type: "array",
           items: { type: "string" },
-          description: "Optional Frame 1 landmark IDs (e.g. ['s4']) to scope reading and skip nav/footer noise.",
+          description: "Optional Frame 1 landmark IDs (e.g. ['s4']) — applies to layers 2–4 only; layer 1 ignores regions and always lists all landmarks.",
         },
         kinds: {
           type: "array",
@@ -211,6 +232,21 @@ const MCP_TOOLS: McpToolDef[] = [
         sessionId: { type: "string", description: "Optional session id for action=open." },
         headless: { type: "boolean", description: "For action=launch (default true)." },
         executablePath: { type: "string", description: "Chrome binary for action=launch." },
+        useDefaultProfile: {
+          type: "boolean",
+          description:
+            "For action=launch: omit --user-data-dir so Chrome uses the OS default profile. Close all other Chrome windows first; CDP may be blocked on some Chrome builds.",
+        },
+        usePersistentProfile: {
+          type: "boolean",
+          description:
+            "For action=launch (recommended): use %LOCALAPPDATA%/FrameParse/ChromeProfile — CDP works reliably and logins persist for marketing submissions.",
+        },
+        userDataDir: { type: "string", description: "Override Chrome --user-data-dir for launch." },
+        profileDirectory: {
+          type: "string",
+          description: "Chrome profile folder name (default: Default when useDefaultProfile is true).",
+        },
       },
     },
   },
@@ -349,7 +385,16 @@ export class FrameParseMcpServer {
           return { jsonrpc: "2.0", id, result: {} };
 
         case "tools/list":
-          return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              tools: MCP_TOOLS.map((t) => ({
+                ...t,
+                annotations: TOOL_ANNOTATIONS[t.name] ?? { title: t.name, readOnlyHint: true },
+              })),
+            },
+          };
 
         case "tools/call": {
           const params = msg.params ?? {};
@@ -695,11 +740,41 @@ export class FrameParseMcpServer {
           return { content: [{ type: "text", text: JSON.stringify({ ok: true, ...driver.status() }, null, 2) }] };
         }
         if (action === "launch") {
+          const useDefault =
+            args.useDefaultProfile === true || process.env.FRAMEPARSE_USE_DEFAULT_PROFILE === "1";
+          const usePersistent =
+            args.usePersistentProfile === true || process.env.FRAMEPARSE_PERSISTENT_PROFILE === "1";
           await driver.launch({
-            headless: typeof args.headless === "boolean" ? args.headless : true,
+            headless:
+              typeof args.headless === "boolean"
+                ? args.headless
+                : useDefault || usePersistent
+                  ? false
+                  : true,
             executablePath: typeof args.executablePath === "string" ? args.executablePath : undefined,
+            useDefaultProfile: useDefault || undefined,
+            usePersistentProfile: usePersistent || undefined,
+            userDataDir: typeof args.userDataDir === "string" ? args.userDataDir : undefined,
+            profileDirectory: typeof args.profileDirectory === "string" ? args.profileDirectory : undefined,
           });
-          return { content: [{ type: "text", text: JSON.stringify({ ok: true, ...driver.status() }, null, 2) }] };
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  {
+                    ok: true,
+                    ...driver.status(),
+                    note: useDefault
+                      ? "Launched with default Chrome profile. If launch failed, close all Chrome windows and retry."
+                      : undefined,
+                  },
+                  null,
+                  2,
+                ),
+              },
+            ],
+          };
         }
         if (action === "navigate") {
           const url = String(args.url ?? "");

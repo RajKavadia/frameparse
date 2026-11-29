@@ -1,11 +1,68 @@
+import { existsSync, readFileSync } from "node:fs";
+import { homedir as nodeHomedir } from "node:os";
+import path from "node:path";
 import { LIVE_DOM_EXTRACTOR_SCRIPT } from "../browser-adapter.js";
 import type { LiveDomSnapshot } from "../types.js";
 import { FRAMEPARSE_PAGE_RUNTIME } from "./runtime.js";
 
+/** Read Chrome's DevToolsActivePort when HTTP /json/version is unavailable (some builds on 9222). */
+function readDevToolsActivePortWebSocket(browserBase: string): string | undefined {
+  const port = Number.parseInt(new URL(browserBase).port || "9222", 10);
+  const candidates = [
+    path.join(process.env.LOCALAPPDATA || "", "Google", "Chrome", "User Data", "DevToolsActivePort"),
+    path.join(
+      process.env.LOCALAPPDATA || path.join(nodeHomedir(), "AppData", "Local"),
+      "FrameParse",
+      "ChromeProfile",
+      "DevToolsActivePort",
+    ),
+  ];
+  for (const file of candidates) {
+    if (!file || !existsSync(file)) continue;
+    try {
+      const lines = readFileSync(file, "utf8").trim().split(/\r?\n/);
+      const filePort = Number.parseInt(lines[0] ?? "", 10);
+      const path = lines[1]?.trim();
+      if (!path) continue;
+      if (Number.isFinite(filePort) && filePort !== port) continue;
+      return `ws://127.0.0.1:${filePort || port}${path.startsWith("/") ? path : `/${path}`}`;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+/** Platform default Chrome user data root (close other Chrome instances before launch). */
+export function resolveDefaultChromeUserDataDir(
+  pathMod: typeof import("node:path"),
+  homedir: () => string,
+): string {
+  if (process.env.CHROME_USER_DATA_DIR?.trim()) {
+    return process.env.CHROME_USER_DATA_DIR.trim();
+  }
+  if (process.platform === "win32") {
+    const local = process.env.LOCALAPPDATA || pathMod.join(homedir(), "AppData", "Local");
+    return pathMod.join(local, "Google", "Chrome", "User Data");
+  }
+  if (process.platform === "darwin") {
+    return pathMod.join(homedir(), "Library", "Application Support", "Google", "Chrome");
+  }
+  return pathMod.join(homedir(), ".config", "google-chrome");
+}
+
 export interface BrowserDriver {
   status(): { connected: boolean; url?: string; title?: string; browserURL?: string };
   connect(opts?: { browserURL?: string; wsEndpoint?: string }): Promise<void>;
-  launch(opts?: { headless?: boolean; executablePath?: string }): Promise<void>;
+  launch(opts?: {
+    headless?: boolean;
+    executablePath?: string;
+    userDataDir?: string;
+    useDefaultProfile?: boolean;
+    /** Reusable profile under %LOCALAPPDATA%/FrameParse/ChromeProfile (CDP-friendly; save logins here). */
+    usePersistentProfile?: boolean;
+    profileDirectory?: string;
+  }): Promise<void>;
   disconnect(): Promise<void>;
   navigate(url: string): Promise<void>;
   runCommand(cmd: Record<string, unknown>): Promise<Record<string, unknown>>;
@@ -48,17 +105,32 @@ export class CdpBrowserDriver implements BrowserDriver {
 
     if (!wsUrl && opts.browserURL) {
       const base = opts.browserURL.replace(/\/$/, "");
-      const version = (await (await fetch(`${base}/json/version`)).json()) as {
-        webSocketDebuggerUrl?: string;
-      };
-      wsUrl = version.webSocketDebuggerUrl;
+      try {
+        const versionRes = await fetch(`${base}/json/version`);
+        if (versionRes.ok) {
+          const version = (await versionRes.json()) as { webSocketDebuggerUrl?: string };
+          wsUrl = version.webSocketDebuggerUrl;
+        }
+      } catch {
+        /* HTTP discovery optional on some Chrome builds (port open, /json/* 404) */
+      }
       if (!wsUrl) {
-        const pages = (await (await fetch(`${base}/json/list`)).json()) as Array<{
-          type: string;
-          webSocketDebuggerUrl?: string;
-        }>;
-        const page = pages.find((p) => p.type === "page" && p.webSocketDebuggerUrl);
-        wsUrl = page?.webSocketDebuggerUrl;
+        try {
+          const listRes = await fetch(`${base}/json/list`);
+          if (listRes.ok) {
+            const pages = (await listRes.json()) as Array<{
+              type: string;
+              webSocketDebuggerUrl?: string;
+            }>;
+            const page = pages.find((p) => p.type === "page" && p.webSocketDebuggerUrl);
+            wsUrl = page?.webSocketDebuggerUrl;
+          }
+        } catch {
+          /* fall through to DevToolsActivePort */
+        }
+      }
+      if (!wsUrl) {
+        wsUrl = readDevToolsActivePortWebSocket(base);
       }
     }
 
@@ -105,11 +177,20 @@ export class CdpBrowserDriver implements BrowserDriver {
     this.lastTitle = page.title;
   }
 
-  async launch(opts: { headless?: boolean; executablePath?: string } = {}): Promise<void> {
+  async launch(
+    opts: {
+      headless?: boolean;
+      executablePath?: string;
+      userDataDir?: string;
+      useDefaultProfile?: boolean;
+      usePersistentProfile?: boolean;
+      profileDirectory?: string;
+    } = {},
+  ): Promise<void> {
     // Zero-dep launch: spawn Chrome with a dedicated debugging port + profile
     const { spawn } = await import("node:child_process");
     const { mkdtempSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
+    const { homedir, tmpdir } = await import("node:os");
     const path = await import("node:path");
     const port = Number(process.env.FRAMEPARSE_CDP_PORT || 9333);
     const exe =
@@ -121,11 +202,35 @@ export class CdpBrowserDriver implements BrowserDriver {
           ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
           : "google-chrome");
 
-    const userDataDir = mkdtempSync(path.join(tmpdir(), "frameparse-chrome-"));
+    const useDefaultProfile =
+      opts.useDefaultProfile === true || process.env.FRAMEPARSE_USE_DEFAULT_PROFILE === "1";
+    const explicitUserDataDir = opts.userDataDir?.trim() || process.env.CHROME_USER_DATA_DIR?.trim();
+
+    const persistentDir = path.join(
+      process.env.LOCALAPPDATA || path.join(homedir(), "AppData", "Local"),
+      "FrameParse",
+      "ChromeProfile",
+    );
+    const usePersistent =
+      opts.usePersistentProfile === true || process.env.FRAMEPARSE_PERSISTENT_PROFILE === "1";
+
+    const userDataDir = explicitUserDataDir
+      ? explicitUserDataDir
+      : usePersistent
+        ? persistentDir
+        : useDefaultProfile
+          ? undefined
+          : mkdtempSync(path.join(tmpdir(), "frameparse-chrome-"));
+
+    const profileDirectory =
+      opts.profileDirectory?.trim() || process.env.CHROME_PROFILE_DIRECTORY?.trim() || undefined;
+
     const args = [
       `--remote-debugging-port=${port}`,
       "--remote-allow-origins=*",
-      `--user-data-dir=${userDataDir}`,
+      "--remote-debugging-address=127.0.0.1",
+      ...(userDataDir ? [`--user-data-dir=${userDataDir}`] : []),
+      ...(profileDirectory ? [`--profile-directory=${profileDirectory}`] : []),
       "--no-first-run",
       "--no-default-browser-check",
       opts.headless === false ? "" : "--headless=new",

@@ -9,6 +9,7 @@ import {
   FrameSession,
   LIVE_DOM_EXTRACTOR_SCRIPT,
   diffFrames,
+  estimateTokens,
   formatDiffForAI,
   formatFrame1ForAI,
   formatFramesForAI,
@@ -504,7 +505,7 @@ test("Gaps 1, 2, 4: Live DOM Snapshot handles SPAs, div-soup clickables, Shadow 
   assert.ok(LIVE_DOM_EXTRACTOR_SCRIPT.includes("shadowRoot"));
 });
 
-test("Gap 3: Frame 1 folds repeated sibling cards into compact pattern summary", () => {
+test("Gap 3: Frame 1 lists every landmark; optional foldRepeated compacts catalog wire view", () => {
   const cards = Array.from(
     { length: 120 },
     (_, i) => `<article><h3>Item #${i + 1}</h3><p>Fast hardware.</p><button>Buy</button></article>`,
@@ -516,8 +517,13 @@ test("Gap 3: Frame 1 folds repeated sibling cards into compact pattern summary",
   assert.equal(parsed.frame1.foldedGroups[0].count, 120);
 
   const wire = formatFrame1ForAI(parsed.frame1);
-  assert.match(wire, /117 more repeated article <article> items folded/);
-  assert.ok(parsed.metrics.frame1Tokens < 250, `Expected folded Frame 1 <250 tokens, got ${parsed.metrics.frame1Tokens}`);
+  assert.match(wire, /landmarks: \(122 total\)/);
+  assert.doesNotMatch(wire, /more repeated article/);
+  assert.ok(wire.includes("s3 ") && wire.includes("s121 "), "first and last article landmarks should appear");
+
+  const compact = formatFrame1ForAI(parsed.frame1, { foldRepeated: true });
+  assert.match(compact, /117 more repeated article <article> items folded/);
+  assert.ok(estimateTokens(compact) < 250, `Expected compact Frame 1 <250 tokens, got ${estimateTokens(compact)}`);
 });
 
 test("Gap 5: Icon-only proximity heuristics & site-level ActionEffectCache learning", async () => {

@@ -1,7 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.rajkavadia/frameparse",
-  "description": "Zero-LLM 4-layer webpage parser (Structure, Text, Interactables, Actions) and MCP server for token-budgeted agent browsing.",
+  "title": "FrameParse",
+  "description": "4-layer webpage frames + MCP observe/act for agents. Fewer tokens than raw HTML. CDP refs.",
   "repository": {
     "url": "https://github.com/RajKavadia/frameparse",
     "source": "github"
@@ -15,18 +16,16 @@
       "transport": {
         "type": "stdio"
       },
-      "runtimeHint": "node",
-      "runtimeArguments": [
+      "packageArguments": [
         {
           "type": "positional",
-          "valueHint": "path/to/frameparse/dist/src/cli.js"
-        },
-        {
-          "type": "positional",
+          "valueHint": "mcp",
           "value": "mcp"
         }
-      ],
-      "environmentVariables": []
+      ]
     }
-  ]
+  ],
+  "websiteUrl": "https://github.com/RajKavadia/frameparse",
+  "documentationUrl": "https://github.com/RajKavadia/frameparse#readme",
+  "privacyPolicyUrl": "https://github.com/RajKavadia/frameparse/blob/main/PRIVACY.md"
 }

@@ -1,6 +1,7 @@
 {
   "name": "frameparse",
   "version": "0.2.0",
+  "mcpName": "io.github.rajkavadia/frameparse",
   "description": "Zero-AI, deterministic 4-layer webpage frame parser (Structure, Text, Interactables, Actions) for fast AI agent browsing",
   "type": "module",
   "main": "./dist/src/index.js",
@@ -21,7 +22,10 @@
     "skills",
     "mcp.json.example",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "PRIVACY.md",
+    "llms-install.md",
+    "server.json"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -53,7 +57,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RajKavadia/frameparse.git"
+    "url": "https://github.com/RajKavadia/frameparse.git"
   },
   "bugs": {
     "url": "https://github.com/RajKavadia/frameparse/issues"
