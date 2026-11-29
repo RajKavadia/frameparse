@@ -1,7 +1,7 @@
 {
   "name": "frameparse",
   "version": "0.2.0",
-  "mcpName": "io.github.rajkavadia/frameparse",
+  "mcpName": "io.github.RajKavadia/frameparse",
   "description": "Zero-AI, deterministic 4-layer webpage frame parser (Structure, Text, Interactables, Actions) for fast AI agent browsing",
   "type": "module",
   "main": "./dist/src/index.js",

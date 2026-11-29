@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.rajkavadia/frameparse",
+  "name": "io.github.RajKavadia/frameparse",
   "title": "FrameParse",
   "description": "4-layer webpage frames + MCP observe/act for agents. Fewer tokens than raw HTML. CDP refs.",
   "repository": {

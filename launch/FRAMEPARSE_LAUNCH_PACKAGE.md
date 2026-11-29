@@ -316,7 +316,7 @@ Body: Problem, architecture, what’s implemented, roadmap, how to contribute. *
 ```json
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.rajkavadia/frameparse",
+  "name": "io.github.RajKavadia/frameparse",
   "description": "Zero-LLM 4-layer webpage parser and MCP server for AI agent browsing.",
   "repository": {
     "url": "https://github.com/RajKavadia/frameparse",
