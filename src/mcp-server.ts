@@ -27,32 +27,111 @@ export interface JsonRpcResponse {
   error?: { code: number; message: string; data?: unknown };
 }
 
-interface McpToolAnnotations {
-  title: string;
-  readOnlyHint?: boolean;
-  destructiveHint?: boolean;
-  openWorldHint?: boolean;
+/** MCP tool behavior hints (OpenAI directory + trust scanners require all four booleans). */
+export interface McpToolAnnotations {
+  title?: string;
+  readOnlyHint: boolean;
+  destructiveHint: boolean;
+  idempotentHint: boolean;
+  openWorldHint: boolean;
 }
 
 interface McpToolDef {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  annotations?: McpToolAnnotations;
+  annotations: McpToolAnnotations;
 }
 
 const TOOL_ANNOTATIONS: Record<string, McpToolAnnotations> = {
-  frame_open: { title: "Open page session", readOnlyHint: true, destructiveHint: false, openWorldHint: true },
-  frame_read: { title: "Read frame layer", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  frame_query: { title: "Search frames", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  frame_plan: { title: "Plan page actions", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  frame_inspect: { title: "Inspect frame ref", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  frame_diff: { title: "Diff page state", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  frame_sessions: { title: "Manage sessions", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  frame_browser: { title: "Browser CDP control", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-  frame_act: { title: "Act on page", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
-  frame_scroll: { title: "Scroll page", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  frame_open: {
+    title: "Open page session",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  frame_read: {
+    title: "Read frame layer",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  frame_query: {
+    title: "Search frames",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  frame_plan: {
+    title: "Plan page actions",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  frame_inspect: {
+    title: "Inspect frame ref",
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+  frame_diff: {
+    title: "Diff page state",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  frame_sessions: {
+    title: "Manage sessions",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  frame_chain: {
+    title: "Run tool chain",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  frame_browser: {
+    title: "Browser CDP control",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  frame_act: {
+    title: "Act on page",
+    readOnlyHint: false,
+    destructiveHint: true,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  frame_scroll: {
+    title: "Scroll page",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
 };
+
+function withMcpAnnotations<T extends { name: string; description: string; inputSchema: Record<string, unknown> }>(
+  tool: T,
+): McpToolDef {
+  const hints = TOOL_ANNOTATIONS[tool.name];
+  if (!hints) {
+    throw new Error(`Missing MCP tool annotations for ${tool.name}`);
+  }
+  return { ...tool, annotations: hints };
+}
 
 const MCP_TOOLS: McpToolDef[] = [
   {
@@ -333,7 +412,7 @@ const MCP_TOOLS: McpToolDef[] = [
       },
     },
   },
-];
+].map((tool) => withMcpAnnotations(tool));
 
 const MCP_PROMPTS = [
   {
@@ -385,16 +464,7 @@ export class FrameParseMcpServer {
           return { jsonrpc: "2.0", id, result: {} };
 
         case "tools/list":
-          return {
-            jsonrpc: "2.0",
-            id,
-            result: {
-              tools: MCP_TOOLS.map((t) => ({
-                ...t,
-                annotations: TOOL_ANNOTATIONS[t.name] ?? { title: t.name, readOnlyHint: true },
-              })),
-            },
-          };
+          return { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } };
 
         case "tools/call": {
           const params = msg.params ?? {};

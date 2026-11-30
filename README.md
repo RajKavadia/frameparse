@@ -1,5 +1,7 @@
 # FrameParse
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/rajkavadia-frameparse-hem93h?v=ef0cb621f6570a45359fe54a893e1b32)](https://m8ven.ai/mcp/rajkavadia/frameparse-hem93h?s=readme)
+
 **Homepage:** https://github.com/RajKavadia/frameparse · **Privacy:** [PRIVACY.md](PRIVACY.md) · **Install:** [llms-install.md](llms-install.md)
 
 **Progressive, zero-LLM webpage observations for AI agents — Structure → Text → Interactables → Actions.**
@@ -131,6 +133,16 @@ Install from [`plugins/frameparse`](plugins/frameparse) (see `plugins/frameparse
 ```
 
 Streamable HTTP: `POST http://127.0.0.1:4173/mcp` while the visualizer is running.
+
+### Optional environment variables (CDP actuation)
+
+Set in your MCP host config when using `frame_browser` / `frame_act` / `frame_scroll` (all optional):
+
+| Variable | Purpose |
+|----------|---------|
+| `FRAMEPARSE_CDP_URL` | Chrome remote debugging HTTP base (default `http://127.0.0.1:9222`) |
+| `FRAMEPARSE_CDP_PORT` | Port used when FrameParse launches its own Chrome (default `9333`) |
+| `CHROME_PATH` | Chrome/Chromium binary when auto-launching |
 
 Agent skill: [`skills/frameparse/SKILL.md`](skills/frameparse/SKILL.md).
 

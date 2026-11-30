@@ -71,4 +71,11 @@ test("MCP tools include frame_browser, frame_act, frame_scroll", async () => {
   assert.ok(names.includes("frame_scroll"));
   assert.equal(tools.length, 11);
   assert.ok(tools.some((t) => t.name === "frame_chain"));
+  for (const tool of tools) {
+    const ann = (tool as { annotations?: Record<string, boolean> }).annotations;
+    assert.ok(ann, `missing annotations on ${tool.name}`);
+    for (const key of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] as const) {
+      assert.equal(typeof ann[key], "boolean", `${tool.name}.${key} must be boolean`);
+    }
+  }
 });
