@@ -1,6 +1,7 @@
 # FrameParse
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/rajkavadia-frameparse-hem93h?v=ef0cb621f6570a45359fe54a893e1b32)](https://m8ven.ai/mcp/rajkavadia/frameparse-hem93h?s=readme)
+[![FrameParse MCP server](https://mcprush.com/badge/frameparse-mcp/card.svg)](https://mcprush.com/to/frameparse-mcp?ref=badge)
 
 **Homepage:** https://github.com/RajKavadia/frameparse · **Privacy:** [PRIVACY.md](PRIVACY.md) · **Install:** [llms-install.md](llms-install.md)
 
